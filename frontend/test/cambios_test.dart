@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -154,6 +156,55 @@ void main() {
     final lista = tester.getRect(find.byType(ListView).first);
     expect(boton.right, closeTo(lista.right - 16, 1)); // alineado con las filas (margen de 16)
     expect(boton.right, lessThan(1000));
+  });
+
+  testWidgets('Cargar PC sin red: formulario de edición en blanco, con lo ya escrito', (tester) async {
+    final pedidos = await _abrir(tester);
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Piso'), '4');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Nombre Equipo'), 'ws-sinred');
+    await tester.tap(find.text('Cargar PC sin red'));
+    await tester.pumpAndSettle();
+
+    // mismo formulario que Editar PC, sin hardware y con la ubicación ya escrita
+    expect(find.text('Cargar PC sin red'), findsOneWidget);
+    expect(find.text('Hardware'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'WS-SINRED'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '4'), findsOneWidget);
+    expect(find.text('Modificado'), findsNothing);
+
+    // sin área no se puede guardar
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Elegí un área.'), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('[ÁREA 2]').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Sistema operativo'), '[SO]');
+    await _verEnDetalle(tester, find.text('Agregar módulo'));
+    expect(find.text('Sin módulos'), findsOneWidget);
+    await tester.tap(find.text('Agregar módulo'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Módulo 1 · GB'), '8');
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+
+    final alta = pedidos.where((r) => r.method == 'POST' && r.url.path.endsWith('/pc/manual')).toList();
+    expect(alta, hasLength(1));
+    expect(pedidos.where((r) => r.method == 'POST' && r.url.path.endsWith('/pc')), isEmpty); // no hizo ping
+    final body = jsonDecode((alta.single as http.Request).body) as Map<String, dynamic>;
+    expect(body['nombre'], 'WS-SINRED');
+    expect(body['area_id'], 2);
+    expect(body['piso'], '4');
+    expect(body['so'], '[SO]');
+    expect(body['memorias'], [{'capacidad_gb': 8.0, 'mhz': null}]);
+
+    // vuelve a la lista, que ya muestra la PC nueva
+    expect(find.text('WS-SINRED'), findsOneWidget);
+    expect(find.text('Cargar PC'), findsNothing);
   });
 
   testWidgets('En el celular el botón Cargar sigue abajo a la derecha', (tester) async {

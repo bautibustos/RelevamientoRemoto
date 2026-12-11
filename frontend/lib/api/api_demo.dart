@@ -191,6 +191,26 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
       return json(p);
     }
 
+    if (req.method == 'POST' && ruta == '/pc/manual') {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      final nombre = (body['nombre'] as String).toUpperCase();
+      if (pcs.any((p) => p['nombre'] == nombre)) return json({'detail': 'Ya existe la PC $nombre'}, 409);
+      final id = pcs.length + 1;
+      final memorias = [for (final (i, m) in (body['memorias'] as List? ?? []).indexed) {'id': id * 10 + i, ...(m as Map)}];
+      final nueva = {
+        ...pc(id, nombre, body['area_id'] as int, body['piso'] as String, 'sin_respuesta'),
+        for (final MapEntry(:key, :value) in body.entries)
+          if (!const ['nombre', 'area_id', 'memorias', 'discos'].contains(key)) key: value,
+        'ultimo_error': 'Cargada a mano: el equipo no está conectado a la red.',
+        'memorias': memorias,
+        'ram_modulos': memorias.length,
+        'ram_total_gb': memorias.isEmpty ? null : memorias.fold<num>(0, (s, m) => s + (m['capacidad_gb'] as num)),
+        'discos': [for (final (i, d) in (body['discos'] as List? ?? []).indexed) {'id': id * 10 + i, ...(d as Map)}],
+      };
+      pcs.insert(0, nueva);
+      return json(nueva, 201);
+    }
+
     if (req.method == 'POST' && ruta == '/pc') {
       final body = jsonDecode(req.body) as Map<String, dynamic>;
       final nombre = (body['nombre'] as String).toUpperCase();

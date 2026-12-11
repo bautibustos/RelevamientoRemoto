@@ -101,6 +101,15 @@ class PCEditar(BaseModel):
         return limpiar(v)
 
 
+class PCManual(PCEditar):
+    """Alta a mano de una PC que no está conectada a la red: ubicación y el hardware que se conozca."""
+    nombre: str = Field(min_length=1, max_length=50, examples=['PC0002'])
+    area_id: int = Field(gt=0, examples=[1])
+    piso: str = Field(min_length=1, max_length=20, examples=['6'])
+    memorias: list[MemoriaEditar] = Field([], max_length=16)
+    discos: list[DiscoEditar] = Field([], max_length=16)
+
+
 class Ping(BaseModel):
     responde: bool
     detalle: str
@@ -256,6 +265,33 @@ def crear_pc(datos: PCCrear, con: sqlite3.Connection = Depends(get_db)):
     pc = _a_dict(con.execute(f'{_SELECT} WHERE e.id = ?', (pc_id,)).fetchone())
     pc['ping'] = {'responde': ping.responde, 'detalle': ping.detalle}
     return pc
+
+
+SIN_RED = 'Cargada a mano: el equipo no está conectado a la red.'
+
+
+@router.post('/manual', response_model=PCDetalle, status_code=201, summary='Cargar a mano una PC sin red',
+             description='Da de alta una PC que no está conectada a la red, con el hardware que se conozca. '
+                         'No le hace ping ni la pone en cola: queda "sin_respuesta" con un aviso en '
+                         '"ultimo_error". Si más adelante se conecta, se puede relevar (POST /pc/{id}/relevar).')
+def crear_pc_manual(datos: PCManual, con: sqlite3.Connection = Depends(get_db)):
+    verificar_area(con, datos.area_id)
+    campos = datos.model_dump(exclude={'memorias', 'discos'})
+    campos.update(estado='sin_respuesta', ultimo_error=SIN_RED)
+    with con:
+        try:
+            cur = con.execute(
+                f'INSERT INTO equipos ({", ".join(campos)}) VALUES ({", ".join("?" * len(campos))})',
+                tuple(campos.values()),
+            )
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, f'Ya existe la PC {datos.nombre}')
+        pc_id = cur.lastrowid
+        con.executemany('INSERT INTO memorias (equipo_id, capacidad_gb, mhz) VALUES (?,?,?)',
+                        [(pc_id, m.capacidad_gb, m.mhz) for m in datos.memorias])
+        con.executemany('INSERT INTO discos (equipo_id, marca, tecnologia, bus, capacidad_gb) VALUES (?,?,?,?,?)',
+                        [(pc_id, d.marca, d.tecnologia, d.bus, d.capacidad_gb) for d in datos.discos])
+    return ver_pc(pc_id, con)
 
 
 @router.patch('/{pc_id}', response_model=PCDetalle, summary='Editar una PC',

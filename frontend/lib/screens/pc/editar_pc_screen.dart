@@ -69,11 +69,22 @@ class _DiscoEdit {
 
 /// Edición de una PC: ubicación, hardware, módulos de RAM y discos.
 /// Solo se envían a la API los datos que cambiaron.
+///
+/// Sin [pc] es el alta a mano de una PC que no está en la red: el mismo formulario en blanco
+/// (con la ubicación que ya se haya escrito en Cargar PC) que se guarda con POST /pc/manual.
 class EditarPcScreen extends StatefulWidget {
-  const EditarPcScreen({super.key, required this.pc});
+  const EditarPcScreen({super.key, required Pc this.pc}) : areaId = null, piso = '', nombre = '', red = '';
 
-  /// PC con su detalle completo (módulos y discos).
-  final Pc pc;
+  const EditarPcScreen.nueva({super.key, this.areaId, this.piso = '', this.nombre = '', this.red = ''}) : pc = null;
+
+  /// PC con su detalle completo (módulos y discos). null en el alta a mano.
+  final Pc? pc;
+
+  /// Datos iniciales del alta a mano.
+  final int? areaId;
+  final String piso;
+  final String nombre;
+  final String red;
 
   @override
   State<EditarPcScreen> createState() => _EditarPcScreenState();
@@ -98,24 +109,34 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
   String? _errorNombre;
   String? _errorGeneral;
 
-  Pc get pc => widget.pc;
+  bool get _nueva => widget.pc == null;
+  int? get _areaOrig => _nueva ? widget.areaId : widget.pc!.area?.id;
+  String? get _ramOrig => widget.pc?.ramTipo;
 
   @override
   void initState() {
     super.initState();
-    _orig = {
-      'piso': pc.piso ?? '',
-      'nombre': pc.nombre,
-      'red': pc.red ?? '',
-      'so': pc.so ?? '',
-      'usuario': pc.usuario ?? '',
-      'cpu_familia': pc.cpuFamilia ?? '',
-      'cpu_modelo': pc.cpuModelo ?? '',
-      'cpu_ghz': pc.cpuGhz == null ? '' : '${pc.cpuGhz}'.replaceAll('.', ','),
-      'placa_fabricante': pc.placaFabricante ?? '',
-      'placa_modelo': pc.placaModelo ?? '',
-      'video': pc.video ?? '',
-    };
+    final pc = widget.pc;
+    _orig = pc == null
+        ? {
+            for (final k in _textos) k: '',
+            'piso': widget.piso,
+            'nombre': widget.nombre.toUpperCase(),
+            'red': widget.red,
+          }
+        : {
+            'piso': pc.piso ?? '',
+            'nombre': pc.nombre,
+            'red': pc.red ?? '',
+            'so': pc.so ?? '',
+            'usuario': pc.usuario ?? '',
+            'cpu_familia': pc.cpuFamilia ?? '',
+            'cpu_modelo': pc.cpuModelo ?? '',
+            'cpu_ghz': pc.cpuGhz == null ? '' : '${pc.cpuGhz}'.replaceAll('.', ','),
+            'placa_fabricante': pc.placaFabricante ?? '',
+            'placa_modelo': pc.placaModelo ?? '',
+            'video': pc.video ?? '',
+          };
     _reiniciar();
     _firmaModulos = [for (final m in _modulos) m.firma];
     _firmaDiscos = [for (final d in _discos) d.firma];
@@ -151,8 +172,8 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
     for (final k in _textos) {
       _ctrl[k]!.text = _orig[k]!;
     }
-    _areaId = pc.area?.id;
-    _ramTipo = pc.ramTipo;
+    _areaId = _areaOrig;
+    _ramTipo = _ramOrig;
     _version++;
     // los controladores viejos se liberan después del cuadro, cuando ya no hay campos que los usen
     final viejos = [..._modulos, ..._discos];
@@ -166,11 +187,11 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
     }
     _modulos
       ..clear()
-      ..addAll([for (final m in pc.memorias) _ModuloEdit(gb: gbTexto(m.capacidadGb), mhz: m.mhz?.toString() ?? '')]);
+      ..addAll([for (final m in widget.pc?.memorias ?? const <Memoria>[]) _ModuloEdit(gb: gbTexto(m.capacidadGb), mhz: m.mhz?.toString() ?? '')]);
     _discos
       ..clear()
       ..addAll([
-        for (final d in pc.discos)
+        for (final d in widget.pc?.discos ?? const <Disco>[])
           _DiscoEdit(
             marca: d.marca ?? '',
             gb: d.capacidadGb == null ? '' : gbTexto(d.capacidadGb!),
@@ -209,11 +230,27 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
         _ => v.isEmpty ? null : v,
       };
     }
-    if (_areaId != pc.area?.id) cambios['area_id'] = _areaId;
-    if (_ramTipo != pc.ramTipo) cambios['ram_tipo'] = _ramTipo;
+    if (_areaId != _areaOrig) cambios['area_id'] = _areaId;
+    if (_ramTipo != _ramOrig) cambios['ram_tipo'] = _ramTipo;
     if (_modulosCambiaron) cambios['memorias'] = [for (final m in _modulos) m.toJson()];
     if (_discosCambiaron) cambios['discos'] = [for (final d in _discos) d.toJson()];
     return cambios;
+  }
+
+  /// Todos los datos, en el formato de POST /pc/manual (alta a mano).
+  Map<String, dynamic> _todo() {
+    return {
+      for (final k in _textos)
+        k: switch ((k, _ctrl[k]!.text.trim())) {
+          ('nombre', final v) => v.toUpperCase(),
+          ('cpu_ghz', final v) => _numero(v),
+          (_, final v) => v.isEmpty ? null : v,
+        },
+      'area_id': _areaId,
+      'ram_tipo': _ramTipo,
+      'memorias': [for (final m in _modulos) m.toJson()],
+      'discos': [for (final d in _discos) d.toJson()],
+    };
   }
 
   Future<bool> _confirmarSalida() async {
@@ -238,13 +275,24 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
     });
     if (!_form.currentState!.validate()) return;
     final cambios = _cambios();
-    if (cambios.isEmpty) return;
+    if (!_nueva && cambios.isEmpty) return;
 
     setState(() => _guardando = true);
     try {
-      final guardada = await ApiScope.of(context).editarPc(pc.id, cambios);
-      if (!mounted) return;
-      mostrarAviso(context, titulo: 'Equipo ${guardada.nombre} actualizado');
+      final api = ApiScope.of(context);
+      if (_nueva) {
+        final guardada = await api.crearPcManual(_todo());
+        if (!mounted) return;
+        mostrarAviso(
+          context,
+          titulo: 'Equipo ${guardada.nombre} guardado',
+          detalle: 'Quedó cargado a mano, sin conexión a la red. Si después se conecta, se puede relevar.',
+        );
+      } else {
+        final guardada = await api.editarPc(widget.pc!.id, cambios);
+        if (!mounted) return;
+        mostrarAviso(context, titulo: 'Equipo ${guardada.nombre} actualizado');
+      }
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -274,8 +322,11 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Editar PC'),
-              Text(pc.nombre, style: Theme.of(context).textTheme.bodySmall),
+              Text(_nueva ? 'Cargar PC sin red' : 'Editar PC'),
+              Text(
+                _nueva ? 'El equipo no está conectado: el hardware se carga a mano' : widget.pc!.nombre,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ],
           ),
         ),
@@ -322,14 +373,16 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
                     child: Text(
                       _guardando
                           ? 'Guardando…'
+                          : _nueva
+                          ? 'PC nueva'
                           : cantidad == 0
                           ? 'Sin cambios'
                           : cantidad == 1
                           ? '1 cambio'
                           : '$cantidad cambios',
                       style: tema.textTheme.bodyMedium?.copyWith(
-                        color: cantidad == 0 ? tema.colorScheme.onSurfaceVariant : tema.colorScheme.primary,
-                        fontWeight: cantidad == 0 ? null : FontWeight.w600,
+                        color: cantidad == 0 || _nueva ? tema.colorScheme.onSurfaceVariant : tema.colorScheme.primary,
+                        fontWeight: cantidad == 0 || _nueva ? null : FontWeight.w600,
                       ),
                     ),
                   ),
@@ -341,7 +394,7 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
                   const SizedBox(width: 8),
                   FilledButton(
                     style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 20)),
-                    onPressed: cantidad == 0 || _guardando ? null : _guardar,
+                    onPressed: (cantidad == 0 && !_nueva) || _guardando ? null : _guardar,
                     child: _guardando
                         ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
                         : const Text('Guardar'),
@@ -383,7 +436,7 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
                         child: DropdownButtonFormField<int>(
                           initialValue: areaValida,
                           isExpanded: true,
-                          decoration: _deco(context, 'Área', modificado: _areaId != pc.area?.id),
+                          decoration: _deco(context, 'Área', modificado: _areaId != _areaOrig),
                           items: [
                             for (final a in areas)
                               DropdownMenuItem(
@@ -420,9 +473,11 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
               ),
               _Seccion(
                 titulo: 'Hardware',
-                nota:
-                    'Estos datos los completa el relevamiento. Editalos a mano solo si el relevamiento '
-                    'falló o trajo algo incorrecto.',
+                nota: _nueva
+                    ? 'Como el equipo no está en la red, completá lo que sepas. Lo que dejes vacío '
+                          'queda sin dato; si después se conecta, se puede relevar.'
+                    : 'Estos datos los completa el relevamiento. Editalos a mano solo si el relevamiento '
+                          'falló o trajo algo incorrecto.',
                 children: [
                   _texto('so', 'Sistema operativo'),
                   _texto('usuario', 'Usuario'),
@@ -468,7 +523,7 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
                 children: [
                   DropdownButtonFormField<String?>(
                     initialValue: _ramTipo,
-                    decoration: _deco(context, 'Tipo', modificado: _ramTipo != pc.ramTipo),
+                    decoration: _deco(context, 'Tipo', modificado: _ramTipo != _ramOrig),
                     items: [
                       const DropdownMenuItem(value: null, child: Text('Sin dato')),
                       for (final t in _tiposRam) DropdownMenuItem(value: t, child: Text(t)),
@@ -689,6 +744,7 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
 
   InputDecoration _deco(BuildContext context, String etiqueta, {bool modificado = false, String? hint, String? error}) {
     final tema = Theme.of(context);
+    modificado = modificado && !_nueva;
     return InputDecoration(
       labelText: etiqueta,
       hintText: hint,

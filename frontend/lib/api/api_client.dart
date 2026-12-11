@@ -78,6 +78,15 @@ class ApiClient {
     return (Pc.fromJson(datos), ping is Map<String, dynamic> ? ResultadoPing.fromJson(ping) : null);
   }
 
+  /// Da de alta a mano una PC que no está en la red, con el hardware que se conozca (POST /pc/manual).
+  /// No se le hace ping ni se pone en cola. Devuelve la PC con su detalle.
+  Future<Pc> crearPcManual(Map<String, dynamic> datos) async {
+    final respuesta = await _enviar(
+      () => _http.post(_uri('/pc/manual'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(datos)),
+    );
+    return Pc.fromJson(respuesta as Map<String, dynamic>);
+  }
+
   /// Edita la PC enviando solo los campos cambiados (ver PATCH /pc/{id}).
   /// "memorias" y "discos", si se envían, reemplazan la lista completa. Devuelve la PC con su detalle.
   Future<Pc> editarPc(int id, Map<String, dynamic> cambios) async {
