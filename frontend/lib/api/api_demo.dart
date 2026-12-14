@@ -77,6 +77,9 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
   http.Response json(Object cuerpo, [int status = 200]) => http.Response.bytes(
       utf8.encode(jsonEncode(cuerpo)), status, headers: {'content-type': 'application/json'});
 
+  // el máximo + 1 y no la cantidad: después de borrar no se repiten ids
+  int proximoId() => pcs.fold<int>(0, (m, p) => p['id'] as int > m ? p['id'] as int : m) + 1;
+
   return MockClient((req) async {
     if (demora > Duration.zero) await Future<void>.delayed(demora); // simula la red
     final ruta = req.url.path.replaceFirst(RegExp(r'^.*/api/v1'), '');
@@ -191,11 +194,21 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
       return json(p);
     }
 
+    if (req.method == 'DELETE' && detalle != null) {
+      final id = int.parse(detalle.group(1)!);
+      if (!pcs.any((p) => p['id'] == id)) return json({'detail': 'No existe la PC $id'}, 404);
+      pcs.removeWhere((p) => p['id'] == id);
+      for (final m in monitores.where((m) => (m['equipo'] as Map?)?['id'] == id)) {
+        m['equipo'] = null; // como en la API: el monitor queda sin PC
+      }
+      return http.Response('', 204);
+    }
+
     if (req.method == 'POST' && ruta == '/pc/manual') {
       final body = jsonDecode(req.body) as Map<String, dynamic>;
       final nombre = (body['nombre'] as String).toUpperCase();
       if (pcs.any((p) => p['nombre'] == nombre)) return json({'detail': 'Ya existe la PC $nombre'}, 409);
-      final id = pcs.length + 1;
+      final id = proximoId();
       final memorias = [for (final (i, m) in (body['memorias'] as List? ?? []).indexed) {'id': id * 10 + i, ...(m as Map)}];
       final nueva = {
         ...pc(id, nombre, body['area_id'] as int, body['piso'] as String, 'sin_respuesta'),
@@ -218,7 +231,7 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
       // ping simulado: responde si el nombre termina en un número par (ej. EQUIPO-06); si no, no responde
       final ultimo = int.tryParse(nombre.substring(nombre.length - 1));
       final responde = ultimo != null && ultimo.isEven;
-      final nueva = pc(pcs.length + 1, nombre, body['area_id'] as int, body['piso'] as String,
+      final nueva = pc(proximoId(), nombre, body['area_id'] as int, body['piso'] as String,
           responde ? 'pendiente' : 'sin_respuesta');
       nueva['red'] = body['red'];
       pcs.insert(0, nueva);

@@ -80,6 +80,36 @@ void main() {
     expect(find.text('No se probó (falló el ping).'), findsOneWidget);
   });
 
+  testWidgets('Borrar una PC pide confirmación y la saca de la lista', (tester) async {
+    final pedidos = await _abrir(tester);
+    await tester.tap(find.text('[EQUIPO 01]'));
+    await tester.pumpAndSettle();
+    final borrar = find.widgetWithText(TextButton, 'Borrar PC');
+    await _verEnDetalle(tester, borrar);
+    await tester.tap(borrar);
+    await tester.pumpAndSettle();
+    expect(find.text('¿Borrar [EQUIPO 01]?'), findsOneWidget);
+
+    // cancelar no borra nada
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(pedidos.where((r) => r.method == 'DELETE'), isEmpty);
+
+    await tester.tap(borrar);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Borrar'));
+    await tester.pumpAndSettle();
+    expect(pedidos.where((r) => r.method == 'DELETE' && r.url.path.endsWith('/pc/1')), hasLength(1));
+    expect(find.text('PC [EQUIPO 01] borrada'), findsOneWidget);
+    expect(find.text('[EQUIPO 01]'), findsNothing); // la hoja se cerró y la lista se refrescó
+
+    // sus monitores siguen cargados, ahora sin PC
+    await _irA(tester, 'Monitor');
+    await tester.tap(find.text('[MARCA] [MODELO A]'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sin PC'), findsOneWidget);
+  });
+
   testWidgets('El detalle del monitor muestra la PC conectada y la abre', (tester) async {
     await _abrir(tester);
     await _irA(tester, 'Monitor');

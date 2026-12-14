@@ -327,6 +327,16 @@ def editar_pc(pc_id: int, datos: PCEditar, con: sqlite3.Connection = Depends(get
     return ver_pc(pc_id, con)
 
 
+@router.delete('/{pc_id}', status_code=204, summary='Borrar una PC',
+               description='Borra la PC con sus módulos de RAM y discos. Los monitores que tenía conectados '
+                           'no se borran: quedan sin PC asignada.')
+def borrar_pc(pc_id: int, con: sqlite3.Connection = Depends(get_db)):
+    with con:
+        # los monitores quedan sueltos por ON DELETE SET NULL; memorias y discos se van por CASCADE
+        if con.execute('DELETE FROM equipos WHERE id = ?', (pc_id,)).rowcount == 0:
+            raise HTTPException(404, f'No existe la PC {pc_id}')
+
+
 @router.post('/{pc_id}/relevar', response_model=PCRelevada, summary='Volver a relevar una PC',
              description='Hace ping al equipo y, si responde, consulta su hardware por WMI y lo guarda '
                          '(reemplaza módulos de RAM y discos). Si falla, la PC queda "sin_respuesta" o "error" '

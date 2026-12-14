@@ -100,6 +100,9 @@ class ApiClient {
     return Pc.fromJson(datos as Map<String, dynamic>);
   }
 
+  /// Borra la PC con sus módulos y discos. Sus monitores quedan sin PC asignada.
+  Future<void> borrarPc(int id) => _enviar(() => _http.delete(_uri('/pc/$id')));
+
   /// Vuelve a consultar el hardware del equipo por WMI. Puede tardar hasta un minuto.
   Future<(Pc, ResultadoRelevamiento)> relevarPc(int id) async {
     final datos = await _enviar(() => _http.post(_uri('/pc/$id/relevar'))) as Map<String, dynamic>;
