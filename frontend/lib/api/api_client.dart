@@ -53,6 +53,9 @@ class ApiClient {
     return Area.fromJson(datos as Map<String, dynamic>);
   }
 
+  /// Borra un área vacía. Si todavía tiene PCs o monitores la API responde 409.
+  Future<void> borrarArea(int id) => _enviar(() => _http.delete(_uri('/areas/$id')));
+
   Future<List<Pc>> pcs({String? nombre, int? areaId, EstadoPc? estado}) async {
     final datos = await _get('/pc', {
       if (nombre != null && nombre.trim().isNotEmpty) 'q': nombre.trim(),

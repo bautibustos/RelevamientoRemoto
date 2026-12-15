@@ -101,7 +101,7 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
       if (areas.any((a) => (a['nombre'] as String).toLowerCase() == nombre.toLowerCase())) {
         return json({'detail': 'Ya existe el área "$nombre"'}, 409);
       }
-      final nueva = {'id': areas.length + 1, 'nombre': nombre};
+      final nueva = {'id': areas.fold<int>(0, (m, a) => a['id'] as int > m ? a['id'] as int : m) + 1, 'nombre': nombre};
       areas.add(nueva);
       return json(nueva, 201);
     }
@@ -117,6 +117,19 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
       }
       area['nombre'] = nombre;
       return json(area);
+    }
+
+    if (req.method == 'DELETE' && areaId != null) {
+      final id = int.parse(areaId.group(1)!);
+      final area = areas.where((a) => a['id'] == id).firstOrNull;
+      if (area == null) return json({'detail': 'No existe el área $id'}, 404);
+      final enUso = pcs.any((p) => (p['area'] as Map?)?['id'] == id) ||
+          monitores.any((m) => (m['area'] as Map?)?['id'] == id);
+      if (enUso) {
+        return json({'detail': 'El área "${area['nombre']}" todavía tiene equipos. Pasalos a otra área antes de borrarla.'}, 409);
+      }
+      areas.remove(area);
+      return http.Response('', 204);
     }
 
     if (req.method == 'GET' && ruta == '/pc') {

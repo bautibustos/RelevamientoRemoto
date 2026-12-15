@@ -167,6 +167,54 @@ void main() {
     expect(find.text('Ya existe un área con ese nombre.'), findsOneWidget);
   });
 
+  testWidgets('El menú del área permite editar el nombre', (tester) async {
+    await _abrir(tester);
+    await _irA(tester, 'Áreas');
+    await tester.tap(find.byTooltip('Opciones de [ÁREA 2]'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Editar nombre'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editar área'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '[ÁREA 2]'), findsOneWidget);
+  });
+
+  testWidgets('Un área con equipos no se borra: explica qué hacer', (tester) async {
+    final pedidos = await _abrir(tester);
+    await _irA(tester, 'Áreas');
+    await tester.tap(find.byTooltip('Opciones de [ÁREA 1]'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Borrar'));
+    await tester.pumpAndSettle();
+    expect(find.text('No se puede borrar [ÁREA 1]'), findsOneWidget);
+    expect(find.textContaining('Todavía tiene 3 PCs y 2 monitores.'), findsOneWidget);
+    await tester.tap(find.text('Entendido'));
+    await tester.pumpAndSettle();
+    expect(pedidos.where((r) => r.method == 'DELETE'), isEmpty);
+    expect(find.text('[ÁREA 1]'), findsOneWidget);
+  });
+
+  testWidgets('Borrar un área vacía pide confirmación y la saca de la lista', (tester) async {
+    final pedidos = await _abrir(tester);
+    await _irA(tester, 'Áreas');
+    await tester.tap(find.text('Agregar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Nombre Área'), '[ÁREA VACÍA]');
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(find.text('[ÁREA VACÍA]'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Opciones de [ÁREA VACÍA]'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Borrar'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Borrar [ÁREA VACÍA]?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Borrar'));
+    await tester.pumpAndSettle();
+    expect(pedidos.where((r) => r.method == 'DELETE' && r.url.path.endsWith('/areas/3')), hasLength(1));
+    expect(find.text('Área [ÁREA VACÍA] borrada'), findsOneWidget);
+    expect(find.text('[ÁREA VACÍA]'), findsNothing);
+  });
+
   for (final modulo in ['PC', 'Monitor', 'Áreas']) {
     testWidgets('Arrastrar la lista hacia abajo la actualiza ($modulo)', (tester) async {
       final pedidos = await _abrir(tester);
