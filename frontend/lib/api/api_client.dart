@@ -54,6 +54,9 @@ class ApiClient {
     return Area.fromJson(datos as Map<String, dynamic>);
   }
 
+  /// Borra un área vacía. Si todavía tiene PCs o monitores la API responde 409.
+  Future<void> borrarArea(int id) => _enviar(() => _http.delete(_uri('/areas/$id')));
+
   Future<List<Pc>> pcs({String? nombre, int? areaId, EstadoPc? estado}) async {
     final datos = await _get('/pc', {
       if (nombre != null && nombre.trim().isNotEmpty) 'q': nombre.trim(),
@@ -79,6 +82,15 @@ class ApiClient {
     return (Pc.fromJson(datos), ping is Map<String, dynamic> ? ResultadoPing.fromJson(ping) : null);
   }
 
+  /// Da de alta a mano una PC que no está en la red, con el hardware que se conozca (POST /pc/manual).
+  /// No se le hace ping ni se pone en cola. Devuelve la PC con su detalle.
+  Future<Pc> crearPcManual(Map<String, dynamic> datos) async {
+    final respuesta = await _enviar(
+      () => _http.post(_uri('/pc/manual'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(datos)),
+    );
+    return Pc.fromJson(respuesta as Map<String, dynamic>);
+  }
+
   /// Edita la PC enviando solo los campos cambiados (ver PATCH /pc/{id}).
   /// "memorias" y "discos", si se envían, reemplazan la lista completa. Devuelve la PC con su detalle.
   Future<Pc> editarPc(int id, Map<String, dynamic> cambios) async {
@@ -91,6 +103,9 @@ class ApiClient {
     );
     return Pc.fromJson(datos as Map<String, dynamic>);
   }
+
+  /// Borra la PC con sus módulos y discos. Sus monitores quedan sin PC asignada.
+  Future<void> borrarPc(int id) => _enviar(() => _http.delete(_uri('/pc/$id')));
 
   /// Vuelve a consultar el hardware del equipo por WMI. Puede tardar hasta un minuto.
   /// En modo "carga" responde enseguida con [ResultadoRelevamiento.enCola]: el resultado

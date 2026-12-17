@@ -49,7 +49,7 @@ app.add_middleware(
         r'|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+'
         r'|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+)(:\d+)?'
     ),
-    allow_methods=['GET', 'POST', 'PATCH'],
+    allow_methods=['GET', 'POST', 'PATCH', 'DELETE'],
     allow_headers=['Content-Type'],
 )
 

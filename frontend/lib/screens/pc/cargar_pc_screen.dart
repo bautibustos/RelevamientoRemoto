@@ -5,6 +5,7 @@ import '../../api/api_scope.dart';
 import '../../models/area.dart';
 import '../../widgets/aviso.dart';
 import '../../widgets/estado_carga.dart';
+import 'editar_pc_screen.dart';
 
 /// Alta de una PC: área, piso y nombre del equipo.
 class CargarPcScreen extends StatefulWidget {
@@ -103,6 +104,23 @@ class _CargarPcScreenState extends State<CargarPcScreen> {
         }
       });
     }
+  }
+
+  /// Abre el formulario completo en blanco para cargar a mano una PC que no está en la red,
+  /// con lo que ya se haya escrito acá.
+  Future<void> _cargarSinRed() async {
+    final red = _red.text.trim();
+    final guardada = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EditarPcScreen.nueva(
+          areaId: _area?.id,
+          piso: _piso.text.trim(),
+          nombre: _nombre.text.trim(),
+          red: red,
+        ),
+      ),
+    );
+    if (guardada == true && mounted) Navigator.of(context).pop(true);
   }
 
   @override
@@ -249,6 +267,22 @@ class _CargarPcScreenState extends State<CargarPcScreen> {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 20),
+              const Divider(),
+              const SizedBox(height: 8),
+              Text(
+                '¿El equipo no está conectado a la red? Cargalo a mano con su hardware: no se le hace ping '
+                'ni queda en cola para relevar.',
+                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _guardando || areas.isEmpty ? null : _cargarSinRed,
+                  icon: const Icon(Icons.wifi_off),
+                  label: const Text('Cargar PC sin red'),
+                ),
               ),
             ],
           ),

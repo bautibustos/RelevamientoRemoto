@@ -62,3 +62,30 @@ def editar_area(area_id: int, datos: AreaCrear, con: sqlite3.Connection = Depend
             existente = con.execute('SELECT id, nombre FROM areas WHERE nombre = ?', (datos.nombre,)).fetchone()
             raise HTTPException(409, f'Ya existe el área "{existente["nombre"]}" con id {existente["id"]}')
     return {'id': area_id, 'nombre': datos.nombre}
+
+
+@router.delete('/{area_id}', status_code=204, summary='Borrar un área',
+               description='Solo se puede borrar un área vacía. Si todavía tiene PCs o monitores responde 409: '
+                           'hay que pasarlos a otra área primero, para que no queden equipos sin ubicación.')
+def borrar_area(area_id: int, con: sqlite3.Connection = Depends(get_db)):
+    with con:
+        # en una sola sentencia, para que no se cuele un equipo entre la verificación y el borrado
+        borradas = con.execute(
+            'DELETE FROM areas WHERE id = ? '
+            'AND NOT EXISTS (SELECT 1 FROM equipos WHERE area_id = ?) '
+            'AND NOT EXISTS (SELECT 1 FROM monitores WHERE area_id = ?)',
+            (area_id, area_id, area_id),
+        ).rowcount
+    if borradas:
+        return
+    fila = con.execute(
+        'SELECT a.nombre, (SELECT COUNT(*) FROM equipos WHERE area_id = a.id) AS pcs, '
+        '(SELECT COUNT(*) FROM monitores WHERE area_id = a.id) AS monitores FROM areas a WHERE a.id = ?',
+        (area_id,),
+    ).fetchone()
+    if not fila:
+        raise HTTPException(404, f'No existe el área {area_id}')
+    partes = [f'{n} {uno if n == 1 else varios}' for n, uno, varios in
+              ((fila['pcs'], 'PC', 'PCs'), (fila['monitores'], 'monitor', 'monitores')) if n]
+    raise HTTPException(409, f'El área "{fila["nombre"]}" todavía tiene {" y ".join(partes)}. '
+                             'Pasalos a otra área antes de borrarla.')

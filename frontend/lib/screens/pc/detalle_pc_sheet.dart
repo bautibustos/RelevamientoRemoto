@@ -8,15 +8,17 @@ import '../../theme.dart';
 import '../../models/monitor.dart';
 import '../../models/pc.dart';
 import '../../models/sistema.dart';
+import '../../widgets/aviso.dart';
 import '../../widgets/estado_carga.dart';
 import '../../widgets/etiqueta_estado.dart';
 import 'editar_pc_screen.dart';
 
 /// Abre el detalle de una PC en una hoja inferior. Trae los discos de la API.
-/// Desde el detalle se puede volver a relevar o pasar a editar.
-/// Devuelve true si la PC cambió (para refrescar la lista).
+/// Desde el detalle se puede volver a relevar, pasar a editar o borrarla.
+/// Devuelve true si la PC cambió o se borró (para refrescar la lista).
 Future<bool> mostrarDetallePc(BuildContext context, Pc resumen) async {
   var relevada = false;
+  String? borrada;
   final paraEditar = await showModalBottomSheet<Pc>(
     context: context,
     isScrollControlled: true,
@@ -27,9 +29,18 @@ Future<bool> mostrarDetallePc(BuildContext context, Pc resumen) async {
       initialChildSize: 0.7,
       maxChildSize: 0.95,
       builder: (context, scroll) =>
-          _HojaDetalle(resumen: resumen, scroll: scroll, onRelevada: () => relevada = true),
+          _HojaDetalle(
+        resumen: resumen,
+        scroll: scroll,
+        onRelevada: () => relevada = true,
+        onBorrada: (nombre) => borrada = nombre,
+      ),
     ),
   );
+  if (borrada != null) {
+    if (context.mounted) mostrarAviso(context, titulo: 'PC $borrada borrada');
+    return true;
+  }
   if (paraEditar == null || !context.mounted) return relevada;
   final guardada = await Navigator.of(context)
       .push<bool>(MaterialPageRoute(builder: (_) => EditarPcScreen(pc: paraEditar)));
@@ -37,11 +48,17 @@ Future<bool> mostrarDetallePc(BuildContext context, Pc resumen) async {
 }
 
 class _HojaDetalle extends StatefulWidget {
-  const _HojaDetalle({required this.resumen, required this.scroll, required this.onRelevada});
+  const _HojaDetalle({
+    required this.resumen,
+    required this.scroll,
+    required this.onRelevada,
+    required this.onBorrada,
+  });
 
   final Pc resumen;
   final ScrollController scroll;
   final VoidCallback onRelevada;
+  final ValueChanged<String> onBorrada;
 
   @override
   State<_HojaDetalle> createState() => _HojaDetalleState();
@@ -59,6 +76,8 @@ class _HojaDetalleState extends State<_HojaDetalle> {
   bool _probando = false;
   PruebaConexion? _prueba;
   String? _errorPrueba;
+  bool _borrando = false;
+  String? _errorBorrar;
 
   /// Modo de la API y validadores (null si la API no lo informa).
   EstadoSistema? _sistema;
@@ -166,6 +185,47 @@ class _HojaDetalleState extends State<_HojaDetalle> {
     }
   }
 
+  /// Pide confirmación y borra la PC. Si sale bien cierra la hoja (el aviso lo muestra quien la abrió).
+  Future<void> _borrar(Pc pc) async {
+    final tema = Theme.of(context);
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(Icons.delete_outline, color: tema.colorScheme.error),
+        title: Text('¿Borrar ${pc.nombre}?'),
+        content: const Text('Se borran la PC, sus módulos de RAM y sus discos. '
+            'Los monitores que tenga conectados no se borran: quedan sin PC asignada.\n\n'
+            'No se puede deshacer.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: tema.colorScheme.error,
+              foregroundColor: tema.colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Borrar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmado != true || !mounted) return;
+
+    setState(() {
+      _borrando = true;
+      _errorBorrar = null;
+    });
+    try {
+      await ApiScope.of(context).borrarPc(pc.id);
+      widget.onBorrada(pc.nombre);
+      if (mounted) Navigator.of(context).pop();
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _errorBorrar = e.mensaje);
+    } finally {
+      if (mounted) setState(() => _borrando = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Pc>(
@@ -173,7 +233,7 @@ class _HojaDetalleState extends State<_HojaDetalle> {
       builder: (context, snapshot) {
         // mientras llega el detalle se muestra lo que ya trajo la lista
         final pc = snapshot.data ?? widget.resumen;
-        final listo = snapshot.hasData && !_relevando;
+        final listo = snapshot.hasData && !_relevando && !_borrando;
         return FutureBuilder<List<Monitor>>(
           future: _monitores,
           builder: (context, monitores) => _Detalle(
@@ -190,7 +250,10 @@ class _HojaDetalleState extends State<_HojaDetalle> {
           siguiendo: _seguimiento != null,
           sinValidador: _sistema != null && _sistema!.modoCarga && !_sistema!.hayValidadorActivo,
           // en modo carga esta PC no llega a los equipos: la prueba no tendría sentido
-          onProbar: _probando || _relevando || (_sistema?.modoCarga ?? false) ? null : _probar,
+          onProbar: _probando || _relevando || _borrando || (_sistema?.modoCarga ?? false) ? null : _probar,
+          onBorrar: listo && !_probando ? () => _borrar(pc) : null,
+          borrando: _borrando,
+          errorBorrar: _errorBorrar,
           probando: _probando,
           prueba: _prueba,
           errorPrueba: _errorPrueba,
@@ -221,7 +284,14 @@ class _Detalle extends StatelessWidget {
     this.errorPrueba,
     this.monitores,
     this.errorMonitores,
+    this.onBorrar,
+    this.borrando = false,
+    this.errorBorrar,
   });
+
+  final VoidCallback? onBorrar;
+  final bool borrando;
+  final String? errorBorrar;
 
   final VoidCallback? onProbar;
   final bool probando;
@@ -405,6 +475,21 @@ class _Detalle extends StatelessWidget {
         ]),
         if (error != null)
           Text(error!, style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.error)),
+        // al final y aparte de las demás acciones: es la única que no se puede deshacer
+        const Divider(height: 32),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: onBorrar,
+            style: TextButton.styleFrom(foregroundColor: tema.colorScheme.error),
+            icon: borrando
+                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.delete_outline, size: 20),
+            label: Text(borrando ? 'Borrando…' : 'Borrar PC'),
+          ),
+        ),
+        if (errorBorrar != null)
+          _AvisoRelevamiento(ResultadoRelevamiento(ok: false, detalle: errorBorrar!), titulo: 'No se pudo borrar'),
       ],
     );
   }

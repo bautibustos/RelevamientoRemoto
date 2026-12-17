@@ -77,6 +77,9 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
   http.Response json(Object cuerpo, [int status = 200]) => http.Response.bytes(
       utf8.encode(jsonEncode(cuerpo)), status, headers: {'content-type': 'application/json'});
 
+  // el máximo + 1 y no la cantidad: después de borrar no se repiten ids
+  int proximoId() => pcs.fold<int>(0, (m, p) => p['id'] as int > m ? p['id'] as int : m) + 1;
+
   return MockClient((req) async {
     if (demora > Duration.zero) await Future<void>.delayed(demora); // simula la red
     final ruta = req.url.path.replaceFirst(RegExp(r'^.*/api/v1'), '');
@@ -98,7 +101,7 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
       if (areas.any((a) => (a['nombre'] as String).toLowerCase() == nombre.toLowerCase())) {
         return json({'detail': 'Ya existe el área "$nombre"'}, 409);
       }
-      final nueva = {'id': areas.length + 1, 'nombre': nombre};
+      final nueva = {'id': areas.fold<int>(0, (m, a) => a['id'] as int > m ? a['id'] as int : m) + 1, 'nombre': nombre};
       areas.add(nueva);
       return json(nueva, 201);
     }
@@ -114,6 +117,19 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
       }
       area['nombre'] = nombre;
       return json(area);
+    }
+
+    if (req.method == 'DELETE' && areaId != null) {
+      final id = int.parse(areaId.group(1)!);
+      final area = areas.where((a) => a['id'] == id).firstOrNull;
+      if (area == null) return json({'detail': 'No existe el área $id'}, 404);
+      final enUso = pcs.any((p) => (p['area'] as Map?)?['id'] == id) ||
+          monitores.any((m) => (m['area'] as Map?)?['id'] == id);
+      if (enUso) {
+        return json({'detail': 'El área "${area['nombre']}" todavía tiene equipos. Pasalos a otra área antes de borrarla.'}, 409);
+      }
+      areas.remove(area);
+      return http.Response('', 204);
     }
 
     if (req.method == 'GET' && ruta == '/pc') {
@@ -191,6 +207,36 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
       return json(p);
     }
 
+    if (req.method == 'DELETE' && detalle != null) {
+      final id = int.parse(detalle.group(1)!);
+      if (!pcs.any((p) => p['id'] == id)) return json({'detail': 'No existe la PC $id'}, 404);
+      pcs.removeWhere((p) => p['id'] == id);
+      for (final m in monitores.where((m) => (m['equipo'] as Map?)?['id'] == id)) {
+        m['equipo'] = null; // como en la API: el monitor queda sin PC
+      }
+      return http.Response('', 204);
+    }
+
+    if (req.method == 'POST' && ruta == '/pc/manual') {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      final nombre = (body['nombre'] as String).toUpperCase();
+      if (pcs.any((p) => p['nombre'] == nombre)) return json({'detail': 'Ya existe la PC $nombre'}, 409);
+      final id = proximoId();
+      final memorias = [for (final (i, m) in (body['memorias'] as List? ?? []).indexed) {'id': id * 10 + i, ...(m as Map)}];
+      final nueva = {
+        ...pc(id, nombre, body['area_id'] as int, body['piso'] as String, 'sin_respuesta'),
+        for (final MapEntry(:key, :value) in body.entries)
+          if (!const ['nombre', 'area_id', 'memorias', 'discos'].contains(key)) key: value,
+        'ultimo_error': 'Cargada a mano: el equipo no está conectado a la red.',
+        'memorias': memorias,
+        'ram_modulos': memorias.length,
+        'ram_total_gb': memorias.isEmpty ? null : memorias.fold<num>(0, (s, m) => s + (m['capacidad_gb'] as num)),
+        'discos': [for (final (i, d) in (body['discos'] as List? ?? []).indexed) {'id': id * 10 + i, ...(d as Map)}],
+      };
+      pcs.insert(0, nueva);
+      return json(nueva, 201);
+    }
+
     if (req.method == 'POST' && ruta == '/pc') {
       final body = jsonDecode(req.body) as Map<String, dynamic>;
       final nombre = (body['nombre'] as String).toUpperCase();
@@ -198,7 +244,7 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
       // ping simulado: responde si el nombre termina en un número par (ej. EQUIPO-06); si no, no responde
       final ultimo = int.tryParse(nombre.substring(nombre.length - 1));
       final responde = ultimo != null && ultimo.isEven;
-      final nueva = pc(pcs.length + 1, nombre, body['area_id'] as int, body['piso'] as String,
+      final nueva = pc(proximoId(), nombre, body['area_id'] as int, body['piso'] as String,
           responde ? 'pendiente' : 'sin_respuesta');
       nueva['red'] = body['red'];
       pcs.insert(0, nueva);
