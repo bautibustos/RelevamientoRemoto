@@ -38,6 +38,7 @@ class _CargarMonitorScreenState extends State<CargarMonitorScreen> {
   Future<(List<Area>, List<String>)>? _catalogos;
   Area? _area;
   EquipoRef? _equipo;
+  Situacion _situacion = Situacion.enUso;
   String _textoEquipo = '';
   final Map<String, int> _entradas = {};
   List<String> _ordenInterfaces = const [];
@@ -62,6 +63,7 @@ class _CargarMonitorScreenState extends State<CargarMonitorScreen> {
     _serie.text = m.numeroSerie ?? '';
     _observaciones.text = m.observaciones ?? '';
     _equipo = m.equipo;
+    _situacion = m.situacion;
     _textoEquipo = m.equipo?.nombre ?? '';
     for (final e in m.entradas) {
       _entradas[e.nombre] = e.cantidad;
@@ -138,6 +140,7 @@ class _CargarMonitorScreenState extends State<CargarMonitorScreen> {
               'numero_serie': _limpio(_serie)?.toUpperCase(),
               'equipo_id': _equipo?.id,
               'interfaces': [for (final e in entradas) e.toJson()],
+              'situacion': _situacion.valor,
               'observaciones': _limpio(_observaciones),
             })
           : await api.crearMonitor(
@@ -149,6 +152,7 @@ class _CargarMonitorScreenState extends State<CargarMonitorScreen> {
               numeroSerie: _limpio(_serie)?.toUpperCase(),
               equipoId: _equipo?.id,
               entradas: entradas,
+              situacion: _situacion,
               observaciones: _limpio(_observaciones),
             );
       if (!mounted) return;
@@ -414,6 +418,16 @@ class _CargarMonitorScreenState extends State<CargarMonitorScreen> {
                     ],
                   ],
                 ),
+              ),
+
+              // ---------------------------------------------------------- situación
+              const _TituloSeccion('Situación'),
+              DropdownButtonFormField<Situacion>(
+                initialValue: _situacion,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Situación'),
+                items: [for (final s in Situacion.values) DropdownMenuItem(value: s, child: Text(s.etiqueta))],
+                onChanged: _guardando ? null : (s) => setState(() => _situacion = s ?? _situacion),
               ),
 
               // ---------------------------------------------------------- observaciones

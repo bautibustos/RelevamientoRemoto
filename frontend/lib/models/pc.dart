@@ -1,4 +1,7 @@
 import 'area.dart';
+import 'situacion.dart';
+
+export 'situacion.dart';
 
 /// Estado del último relevamiento, tal como lo devuelve la API.
 enum EstadoPc {
@@ -118,6 +121,7 @@ class Pc {
     required this.nombre,
     required this.estado,
     this.relevandoPor,
+    this.situacion = Situacion.enUso,
     this.piso,
     this.area,
     this.red,
@@ -143,6 +147,7 @@ class Pc {
 
   /// Validador que la está relevando (solo con estado "relevando").
   final String? relevandoPor;
+  final Situacion situacion;
   final String? piso;
   final Area? area;
   final String? red;
@@ -168,6 +173,7 @@ class Pc {
         nombre: json['nombre'] as String,
         estado: EstadoPc.desde(json['estado'] as String?),
         relevandoPor: json['relevando_por'] as String?,
+        situacion: Situacion.desde(json['situacion'] as String?),
         piso: json['piso'] as String?,
         area: json['area'] == null ? null : Area.fromJson(json['area'] as Map<String, dynamic>),
         red: json['red'] as String?,

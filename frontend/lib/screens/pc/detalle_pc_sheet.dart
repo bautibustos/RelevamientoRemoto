@@ -340,6 +340,10 @@ class _Detalle extends StatelessWidget {
             Expanded(
               child: Text(pc.nombre, style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
             ),
+            if (pc.situacion != Situacion.enUso) ...[
+              EtiquetaSituacion(situacion: pc.situacion),
+              const SizedBox(width: 6),
+            ],
             EtiquetaEstado(estado: pc.estado),
           ],
         ),

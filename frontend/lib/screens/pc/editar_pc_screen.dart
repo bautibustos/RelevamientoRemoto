@@ -104,6 +104,7 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
   Future<List<Area>>? _areas;
   int? _areaId;
   String? _ramTipo;
+  late Situacion _situacion;
   bool _guardando = false;
   int _version = 0; // cambia al descartar, para recrear los campos con los datos guardados
   String? _errorNombre;
@@ -112,6 +113,7 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
   bool get _nueva => widget.pc == null;
   int? get _areaOrig => _nueva ? widget.areaId : widget.pc!.area?.id;
   String? get _ramOrig => widget.pc?.ramTipo;
+  Situacion get _situacionOrig => widget.pc?.situacion ?? Situacion.enUso;
 
   @override
   void initState() {
@@ -174,6 +176,7 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
     }
     _areaId = _areaOrig;
     _ramTipo = _ramOrig;
+    _situacion = _situacionOrig;
     _version++;
     // los controladores viejos se liberan después del cuadro, cuando ya no hay campos que los usen
     final viejos = [..._modulos, ..._discos];
@@ -232,6 +235,7 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
     }
     if (_areaId != _areaOrig) cambios['area_id'] = _areaId;
     if (_ramTipo != _ramOrig) cambios['ram_tipo'] = _ramTipo;
+    if (_situacion != _situacionOrig) cambios['situacion'] = _situacion.valor;
     if (_modulosCambiaron) cambios['memorias'] = [for (final m in _modulos) m.toJson()];
     if (_discosCambiaron) cambios['discos'] = [for (final d in _discos) d.toJson()];
     return cambios;
@@ -248,6 +252,7 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
         },
       'area_id': _areaId,
       'ram_tipo': _ramTipo,
+      'situacion': _situacion.valor,
       'memorias': [for (final m in _modulos) m.toJson()],
       'discos': [for (final d in _discos) d.toJson()],
     };
@@ -469,6 +474,15 @@ class _EditarPcScreenState extends State<EditarPcScreen> {
                     },
                   ),
                   _texto('red', 'Red'),
+                  DropdownButtonFormField<Situacion>(
+                    initialValue: _situacion,
+                    isExpanded: true,
+                    decoration: _deco(context, 'Situación', modificado: _situacion != _situacionOrig),
+                    items: [
+                      for (final s in Situacion.values) DropdownMenuItem(value: s, child: Text(s.etiqueta)),
+                    ],
+                    onChanged: _guardando ? null : (s) => setState(() => _situacion = s ?? _situacion),
+                  ),
                 ],
               ),
               _Seccion(

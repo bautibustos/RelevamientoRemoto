@@ -1,4 +1,7 @@
 import 'area.dart';
+import 'situacion.dart';
+
+export 'situacion.dart';
 
 /// Una entrada de video del monitor y cuántas tiene (ej. 2 x HDMI).
 class Entrada {
@@ -38,6 +41,7 @@ class Monitor {
     this.area,
     this.piso,
     this.equipo,
+    this.situacion = Situacion.enUso,
     this.observaciones,
   });
 
@@ -50,6 +54,7 @@ class Monitor {
   final Area? area;
   final String? piso;
   final EquipoRef? equipo;
+  final Situacion situacion;
   final String? observaciones;
 
   String get titulo => [marca, modelo].whereType<String>().join(' ');
@@ -74,6 +79,7 @@ class Monitor {
         area: json['area'] == null ? null : Area.fromJson(json['area'] as Map<String, dynamic>),
         piso: json['piso'] as String?,
         equipo: json['equipo'] == null ? null : EquipoRef.fromJson(json['equipo'] as Map<String, dynamic>),
+        situacion: Situacion.desde(json['situacion'] as String?),
         observaciones: json['observaciones'] as String?,
       );
 }

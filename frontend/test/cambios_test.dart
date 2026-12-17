@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:inventario_frontend/api/api_client.dart';
 import 'package:inventario_frontend/api/api_demo.dart';
 import 'package:inventario_frontend/main.dart';
+import 'package:inventario_frontend/models/situacion.dart';
 
 /// Abre la app contra la API de demo. Devuelve los pedidos que se hicieron.
 Future<List<http.BaseRequest>> _abrir(WidgetTester tester, {Size tamano = const Size(390, 844)}) async {
@@ -165,6 +166,51 @@ void main() {
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
     expect(find.text('Ya existe un área con ese nombre.'), findsOneWidget);
+  });
+
+  testWidgets('Editar una PC: se puede pasar a Baja y la lista lo muestra', (tester) async {
+    final pedidos = await _abrir(tester);
+    await tester.tap(find.text('[EQUIPO 02]'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Editar'));
+    await tester.pumpAndSettle();
+    // los nombres de la demo ("[EQUIPO 02]") no pasan la validación: se le pone uno válido
+    await tester.enterText(find.widgetWithText(TextFormField, 'Nombre Equipo'), 'PC0002');
+
+    final situacion = find.widgetWithText(DropdownButtonFormField<Situacion>, 'En uso');
+    await _verEnDetalle(tester, situacion);
+    await tester.tap(situacion);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Baja').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+
+    final patch = pedidos.whereType<http.Request>().where((r) => r.method == 'PATCH').single;
+    expect(jsonDecode(patch.body), {'nombre': 'PC0002', 'situacion': 'baja'}); // solo lo que cambió
+    expect(find.text('Baja'), findsOneWidget); // etiqueta en la fila de la lista
+  });
+
+  testWidgets('Editar un monitor: se puede marcar Disponible', (tester) async {
+    final pedidos = await _abrir(tester);
+    await _irA(tester, 'Monitor');
+    await tester.tap(find.text('[MARCA] [MODELO C]'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Editar'));
+    await tester.pumpAndSettle();
+
+    final situacion = find.widgetWithText(DropdownButtonFormField<Situacion>, 'En uso');
+    await _verEnDetalle(tester, situacion);
+    await tester.tap(situacion);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Disponible').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+
+    final patch = pedidos.whereType<http.Request>().where((r) => r.method == 'PATCH').single;
+    expect((jsonDecode(patch.body) as Map)['situacion'], 'disponible');
+    expect(find.text('Disponible'), findsOneWidget);
   });
 
   testWidgets('El menú del área permite editar el nombre', (tester) async {

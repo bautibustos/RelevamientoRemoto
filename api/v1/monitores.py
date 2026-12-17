@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from api.database import get_db
-from api.v1.comunes import Area, area_o_none, limpiar, verificar_area
+from api.v1.comunes import Area, Situacion, area_o_none, limpiar, verificar_area
 
 router = APIRouter(prefix='/monitores', tags=['Monitores'])
 
@@ -35,6 +35,7 @@ class MonitorCrear(BaseModel):
     area_id: int = Field(gt=0, examples=[1], description='Id del área (GET /api/v1/areas).')
     piso: str | None = Field(default=None, max_length=20, examples=['6'])
     equipo_id: int | None = Field(default=None, gt=0, description='Id de la PC a la que está conectado. Vacío = sin PC.')
+    situacion: Situacion = Field('en_uso', description='en_uso, disponible (de reserva) o baja.')
     observaciones: str | None = Field(default=None, max_length=500)
 
     @field_validator('marca', 'modelo', 'numero_serie', 'piso', 'observaciones', mode='before')
@@ -61,6 +62,7 @@ class MonitorEditar(BaseModel):
     area_id: int = Field(None, gt=0)
     piso: str | None = Field(None, max_length=20)
     equipo_id: int | None = Field(None, gt=0)
+    situacion: Situacion = Field(None)
     observaciones: str | None = Field(None, max_length=500)
 
     @field_validator('marca', 'modelo', 'numero_serie', 'piso', 'observaciones', mode='before')
@@ -91,12 +93,13 @@ class Monitor(BaseModel):
     area: Area | None
     piso: str | None
     equipo: EquipoRef | None
+    situacion: Situacion
     observaciones: str | None
 
 
 # ---------------------------------------------------------------- consultas
 _SELECT = """
-    SELECT m.id, m.marca, m.modelo, m.numero_serie, m.pulgadas, m.piso, m.observaciones,
+    SELECT m.id, m.marca, m.modelo, m.numero_serie, m.pulgadas, m.piso, m.situacion, m.observaciones,
            a.id AS area_id, a.nombre AS area_nombre,
            e.id AS equipo_id, e.nombre AS equipo_nombre
     FROM monitores m
@@ -122,7 +125,8 @@ def _leer(con, where='', params=()):
     return [
         {
             'id': f['id'], 'marca': f['marca'], 'modelo': f['modelo'], 'numero_serie': f['numero_serie'],
-            'pulgadas': f['pulgadas'], 'piso': f['piso'], 'observaciones': f['observaciones'],
+            'pulgadas': f['pulgadas'], 'piso': f['piso'], 'situacion': f['situacion'],
+            'observaciones': f['observaciones'],
             'area': area_o_none(f['area_id'], f['area_nombre']),
             'equipo': {'id': f['equipo_id'], 'nombre': f['equipo_nombre']} if f['equipo_id'] else None,
             'interfaces': interfaces.get(f['id'], []),
@@ -139,6 +143,7 @@ def listar_monitores(
     piso: str | None = Query(None),
     equipo_id: int | None = Query(None, description='Monitores conectados a esta PC'),
     sin_pc: bool | None = Query(None, description='true = solo los que no están conectados a una PC'),
+    situacion: Situacion | None = Query(None),
     con: sqlite3.Connection = Depends(get_db),
 ):
     condiciones, params = [], []
@@ -159,6 +164,8 @@ def listar_monitores(
         condiciones.append('m.equipo_id IS NULL')
     elif sin_pc is False:
         condiciones.append('m.equipo_id IS NOT NULL')
+    if situacion:
+        condiciones.append('m.situacion = ?'); params.append(situacion)
     where = f"WHERE {' AND '.join(condiciones)}" if condiciones else ''
     return _leer(con, where, params)
 
@@ -197,10 +204,10 @@ def crear_monitor(datos: MonitorCrear, con: sqlite3.Connection = Depends(get_db)
     with con:  # todo o nada: si algo falla no queda el monitor a medias
         try:
             cur = con.execute(
-                'INSERT INTO monitores (marca, modelo, numero_serie, pulgadas, area_id, piso, equipo_id, observaciones)'
-                ' VALUES (?,?,?,?,?,?,?,?)',
+                'INSERT INTO monitores (marca, modelo, numero_serie, pulgadas, area_id, piso, equipo_id, situacion,'
+                ' observaciones) VALUES (?,?,?,?,?,?,?,?,?)',
                 (datos.marca, datos.modelo, datos.numero_serie, datos.pulgadas, datos.area_id,
-                 datos.piso, datos.equipo_id, datos.observaciones),
+                 datos.piso, datos.equipo_id, datos.situacion, datos.observaciones),
             )
         except sqlite3.IntegrityError:
             raise HTTPException(409, f'Ya existe un monitor con número de serie {datos.numero_serie}')
@@ -218,7 +225,7 @@ def editar_monitor(monitor_id: int, datos: MonitorEditar, con: sqlite3.Connectio
     if not con.execute('SELECT 1 FROM monitores WHERE id = ?', (monitor_id,)).fetchone():
         raise HTTPException(404, f'No existe el monitor {monitor_id}')
     cambios = datos.model_dump(exclude_unset=True)
-    for campo in ('marca', 'modelo', 'pulgadas', 'area_id', 'interfaces'):
+    for campo in ('marca', 'modelo', 'pulgadas', 'area_id', 'situacion', 'interfaces'):
         if campo in cambios and cambios[campo] is None:
             raise HTTPException(422, f'El campo {campo} no puede quedar vacío.')
     if 'area_id' in cambios:

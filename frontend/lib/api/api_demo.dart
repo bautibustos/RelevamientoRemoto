@@ -16,6 +16,7 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
         'piso': piso,
         'area': areas[area - 1],
         'red': '[RED]',
+        'situacion': 'en_uso',
         'estado': estado,
         'ultimo_error': estado == 'error' ? '[DETALLE DEL ERROR]' : null,
         'fecha_relevamiento': relevada ? '[FECHA RELEVAMIENTO]' : null,
@@ -316,7 +317,8 @@ http.Client clienteDemo({Duration demora = const Duration(milliseconds: 250)}) {
         'id': monitores.length + 1, 'marca': body['marca'], 'modelo': body['modelo'], 'numero_serie': serie,
         'pulgadas': body['pulgadas'], 'interfaces': body['interfaces'] ?? [],
         'area': areas.firstWhere((a) => a['id'] == body['area_id']), 'piso': body['piso'],
-        'equipo': refPc(body['equipo_id'] as int?), 'observaciones': body['observaciones'],
+        'equipo': refPc(body['equipo_id'] as int?), 'situacion': body['situacion'] ?? 'en_uso',
+        'observaciones': body['observaciones'],
       };
       monitores.insert(0, nuevo);
       return json(nuevo, 201);

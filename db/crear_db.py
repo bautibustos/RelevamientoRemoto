@@ -48,6 +48,7 @@ def migrar(con):
       tomando las capacidades del relevamiento guardado en datos_crudos.
     - RAM: los MHz pasan de equipos.ram_mhz a cada módulo (memorias.mhz).
     - Discos: modelo pasa a marca y se quita numero_serie.
+    - Situación (en uso / disponible / baja) en equipos y monitores.
     """
     try:
         from .marcas import marca_disco
@@ -91,6 +92,13 @@ def migrar(con):
     for columna in ('reclamado_por', 'reclamado_en'):
         if columna not in equipos:
             con.execute(f'ALTER TABLE equipos ADD COLUMN {columna} TEXT')
+
+    # Solo se agrega la columna: una API o un validador con el código anterior siguen
+    # funcionando con la misma base (no la nombran y toma el valor por defecto).
+    for tabla in ('equipos', 'monitores'):
+        if 'situacion' not in _columnas(con, tabla):
+            con.execute(f"ALTER TABLE {tabla} ADD COLUMN situacion TEXT NOT NULL DEFAULT 'en_uso' "
+                        "CHECK (situacion IN ('en_uso','disponible','baja'))")
 
 
 if __name__ == '__main__':

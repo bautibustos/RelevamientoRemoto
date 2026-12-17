@@ -9,6 +9,7 @@ import '../../models/monitor.dart';
 import '../../models/pc.dart';
 import '../../rutas.dart';
 import '../../widgets/estado_carga.dart';
+import '../../widgets/etiqueta_estado.dart';
 import '../../widgets/pantalla_modulo.dart';
 import '../pc/detalle_pc_sheet.dart';
 import 'cargar_monitor_screen.dart';
@@ -194,7 +195,17 @@ class _MonitorScreenState extends State<MonitorScreen> {
                   return FilaResultado(
                     titulo: m.titulo.isEmpty ? 'Monitor ${m.id}' : m.titulo,
                     subtitulo: subtitulo,
-                    etiqueta: m.pulgadasTexto == null ? null : Pildora(m.pulgadasTexto!),
+                    etiqueta: m.situacion == Situacion.enUso
+                        ? (m.pulgadasTexto == null ? null : Pildora(m.pulgadasTexto!))
+                        : Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            alignment: WrapAlignment.end,
+                            children: [
+                              EtiquetaSituacion(situacion: m.situacion),
+                              if (m.pulgadasTexto != null) Pildora(m.pulgadasTexto!),
+                            ],
+                          ),
                     onTap: () => _mostrarDetalle(context, m),
                   );
                 },
@@ -280,8 +291,15 @@ class _DetalleMonitorState extends State<_DetalleMonitor> {
       shrinkWrap: true,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
       children: [
-        Text(m.titulo.isEmpty ? 'Monitor ${m.id}' : m.titulo,
-            style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+        Row(
+          children: [
+            Expanded(
+              child: Text(m.titulo.isEmpty ? 'Monitor ${m.id}' : m.titulo,
+                  style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+            ),
+            EtiquetaSituacion(situacion: m.situacion),
+          ],
+        ),
         const SizedBox(height: 12),
         Wrap(
           children: [

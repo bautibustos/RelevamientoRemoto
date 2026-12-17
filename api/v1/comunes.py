@@ -1,6 +1,11 @@
 """Piezas compartidas por los recursos de la v1 (sin lógica de PC ni de monitores)."""
+from typing import Literal
+
 from fastapi import HTTPException
 from pydantic import BaseModel
+
+# Uso del equipo (PC o monitor), independiente del relevamiento.
+Situacion = Literal['en_uso', 'disponible', 'baja']
 
 
 class Area(BaseModel):
