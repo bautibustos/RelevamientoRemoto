@@ -28,3 +28,32 @@ class EtiquetaEstado extends StatelessWidget {
     );
   }
 }
+
+/// Píldora con la situación del equipo. No muestra nada si está en uso (lo normal).
+class EtiquetaSituacion extends StatelessWidget {
+  const EtiquetaSituacion({super.key, required this.situacion});
+
+  final Situacion situacion;
+
+  @override
+  Widget build(BuildContext context) {
+    if (situacion == Situacion.enUso) return const SizedBox.shrink();
+    final c = Theme.of(context).extension<ColoresEstado>() ?? ColoresEstado.claro;
+    final (texto, fondo) = switch (situacion) {
+      Situacion.baja => (c.error, c.errorFondo),
+      _ => (c.neutro, c.neutroFondo),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: fondo,
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: texto.withValues(alpha: 0.5)),
+      ),
+      child: Text(
+        situacion.etiqueta,
+        style: TextStyle(color: texto, fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}

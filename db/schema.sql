@@ -42,6 +42,10 @@ CREATE TABLE IF NOT EXISTS equipos (
     ram_tipo            TEXT CHECK (ram_tipo IN ('DDR1','DDR2','DDR3','DDR4','DDR5')),
                                                                -- módulos, MHz y total: tabla memorias
 
+    -- uso del equipo, independiente del relevamiento: en uso, disponible (de reserva) o dado de baja
+    situacion           TEXT NOT NULL DEFAULT 'en_uso'
+                        CHECK (situacion IN ('en_uso','disponible','baja')),
+
     -- control
     estado              TEXT NOT NULL DEFAULT 'pendiente'
                         CHECK (estado IN ('pendiente','ok','sin_respuesta','error')),
@@ -104,6 +108,10 @@ CREATE TABLE IF NOT EXISTS monitores (
     -- ubicación propia (para monitores sin PC)
     piso                TEXT,
     area_id             INTEGER REFERENCES areas(id) ON DELETE SET NULL,
+
+    -- uso: en uso, disponible (de reserva) o dado de baja
+    situacion           TEXT NOT NULL DEFAULT 'en_uso'
+                        CHECK (situacion IN ('en_uso','disponible','baja')),
 
     observaciones       TEXT
 ) STRICT;

@@ -218,7 +218,14 @@ class _FilaPc extends StatelessWidget {
     return FilaResultado(
       titulo: pc.nombre,
       subtitulo: ubicacion,
-      etiqueta: EtiquetaEstado(estado: pc.estado),
+      etiqueta: pc.situacion == Situacion.enUso
+          ? EtiquetaEstado(estado: pc.estado)
+          : Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              alignment: WrapAlignment.end,
+              children: [EtiquetaSituacion(situacion: pc.situacion), EtiquetaEstado(estado: pc.estado)],
+            ),
       onTap: () async {
         if (await mostrarDetallePc(context, pc)) onModificada(); // refleja lo editado en la lista
       },

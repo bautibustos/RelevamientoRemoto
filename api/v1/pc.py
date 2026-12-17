@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from api.database import get_db
 from api import relevamiento
 from api.red import NOMBRE_VALIDO, hacer_ping
-from api.v1.comunes import Area, area_o_none, limpiar, verificar_area
+from api.v1.comunes import Area, Situacion, area_o_none, limpiar, verificar_area
 
 router = APIRouter(prefix='/pc', tags=['PC'])
 
@@ -87,6 +87,7 @@ class PCEditar(BaseModel):
     placa_modelo: str | None = Field(None, max_length=100)
     video: str | None = Field(None, max_length=150)
     ram_tipo: RamTipo | None = None
+    situacion: Situacion = Field(None, description='en_uso, disponible (de reserva) o baja.')
     memorias: list[MemoriaEditar] = Field(None, max_length=16)
     discos: list[DiscoEditar] = Field(None, max_length=16)
 
@@ -106,6 +107,7 @@ class PCManual(PCEditar):
     nombre: str = Field(min_length=1, max_length=50, examples=['PC0002'])
     area_id: int = Field(gt=0, examples=[1])
     piso: str = Field(min_length=1, max_length=20, examples=['6'])
+    situacion: Situacion = 'en_uso'
     memorias: list[MemoriaEditar] = Field([], max_length=16)
     discos: list[DiscoEditar] = Field([], max_length=16)
 
@@ -129,6 +131,7 @@ class PC(BaseModel):
     piso: str | None
     area: Area | None
     red: str | None
+    situacion: Situacion = Field(description='Uso del equipo: en_uso, disponible o baja.')
     estado: Estado
     ultimo_error: str | None
     fecha_relevamiento: str | None
@@ -182,7 +185,7 @@ class PCRelevada(PCDetalle):
 
 # ---------------------------------------------------------------- consultas
 _CAMPOS = (
-    'id', 'nombre', 'piso', 'red', 'estado', 'ultimo_error', 'fecha_relevamiento', 'so', 'usuario',
+    'id', 'nombre', 'piso', 'red', 'situacion', 'estado', 'ultimo_error', 'fecha_relevamiento', 'so', 'usuario',
     'cpu_nombre', 'cpu_familia', 'cpu_modelo', 'cpu_ghz', 'placa_fabricante', 'placa_modelo', 'video',
     'ram_tipo',
 )
@@ -207,6 +210,7 @@ def listar_pcs(
     area_id: int | None = Query(None),
     piso: str | None = Query(None),
     estado: Estado | None = Query(None),
+    situacion: Situacion | None = Query(None),
     con: sqlite3.Connection = Depends(get_db),
 ):
     condiciones, params = [], []
@@ -220,6 +224,8 @@ def listar_pcs(
         condiciones.append('e.piso = ? COLLATE NOCASE'); params.append(piso.strip())
     if estado:
         condiciones.append('e.estado = ?'); params.append(estado)
+    if situacion:
+        condiciones.append('e.situacion = ?'); params.append(situacion)
     where = f"WHERE {' AND '.join(condiciones)}" if condiciones else ''
     return [_a_dict(f) for f in con.execute(f'{_SELECT} {where} ORDER BY e.nombre', params)]
 
@@ -301,7 +307,7 @@ def editar_pc(pc_id: int, datos: PCEditar, con: sqlite3.Connection = Depends(get
     if not con.execute('SELECT 1 FROM equipos WHERE id = ?', (pc_id,)).fetchone():
         raise HTTPException(404, f'No existe la PC {pc_id}')
     cambios = datos.model_dump(exclude_unset=True)
-    for campo in ('nombre', 'area_id', 'piso', 'memorias', 'discos'):
+    for campo in ('nombre', 'area_id', 'piso', 'situacion', 'memorias', 'discos'):
         if campo in cambios and cambios[campo] is None:
             raise HTTPException(422, f'El campo {campo} no puede quedar vacío.')
     if 'area_id' in cambios:

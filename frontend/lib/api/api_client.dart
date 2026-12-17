@@ -143,6 +143,7 @@ class ApiClient {
     String? numeroSerie,
     int? equipoId,
     List<Entrada> entradas = const [],
+    Situacion situacion = Situacion.enUso,
     String? observaciones,
   }) async {
     final datos = await _enviar(
@@ -158,6 +159,7 @@ class ApiClient {
           'numero_serie': ?numeroSerie,
           'equipo_id': ?equipoId,
           'interfaces': [for (final e in entradas) e.toJson()],
+          'situacion': situacion.valor,
           'observaciones': ?observaciones,
         }),
       ),
